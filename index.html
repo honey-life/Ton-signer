@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TON Signer</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa3b2; --accent:#3d9cff; --ok:#3ecf8e; --bad:#ff5d5d; --warn:#ffb547; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; }
+  .warn { border-color:#5a4520; background:#221c10; color:#f3d9a8; font-size:14px; }
+  button { width:100%; padding:14px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:16px; font-weight:600; }
+  button.secondary { background:#2a2f3a; color:var(--text); width:auto; padding:8px 12px; font-size:14px; font-weight:500; }
+  button:disabled { opacity:.5; }
+  label { display:block; font-size:14px; color:var(--muted); margin:12px 0 4px; }
+  input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0f1115; color:var(--text); font-size:16px; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+  .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .big { font-size:24px; font-weight:700; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
+  #status { min-height:22px; font-size:15px; margin:8px 0; }
+  #log { white-space:pre-wrap; font-size:12px; color:var(--muted); max-height:180px; overflow:auto; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>TON Signer</h1>
+  <p class="sub">Подпись переводов на ESP32 по Bluetooth</p>
+
+  <div class="card warn">Прототип. Ключ хранится только на ESP32, сюда приходит лишь подпись.
+    Пока не включены Secure Boot и шифрование памяти, держите там только testnet или мелкие суммы.
+    <b>Всегда сверяйте сумму и адрес на экране ESP32.</b></div>
+
+  <button id="connect">Подключить ESP32</button>
+  <div id="status" class="muted">На ESP32: меню → «Sign (Bluetooth)».</div>
+
+  <div id="wallet" class="card" hidden>
+    <div class="row"><span class="muted">Сеть</span><b id="net"></b></div>
+    <label>Адрес кошелька</label>
+    <code id="addr"></code>
+    <div id="check" style="margin-top:6px;font-size:14px"></div>
+    <div class="row" style="margin-top:12px">
+      <span><span class="big" id="bal">…</span> TON</span>
+      <span style="display:flex;gap:8px">
+        <button class="secondary" id="copy">Копировать</button>
+        <button class="secondary" id="refresh">Обновить</button>
+      </span>
+    </div>
+    <div style="margin-top:10px;font-size:14px"><a id="explorer" target="_blank" rel="noopener">Открыть в Tonviewer</a></div>
+  </div>
+
+  <div id="send" class="card" hidden>
+    <b>Перевод</b>
+    <label for="to">Кому</label>
+    <input id="to" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="UQ… / EQ… / 0Q…">
+    <label for="amount">Сумма, TON</label>
+    <input id="amount" inputmode="decimal" placeholder="0.5">
+    <label for="comment">Комментарий (латиница, до 120 символов)</label>
+    <input id="comment" autocomplete="off" maxlength="120">
+    <div style="height:14px"></div>
+    <button id="sendBtn">Подписать на ESP32 и отправить</button>
+  </div>
+
+  <div class="card"><b>Журнал</b><div id="log"></div></div>
+</main>
+
+<script type="module">
+  import { Buffer } from "https://esm.sh/buffer@6.0.3";
+  globalThis.Buffer = Buffer;
+</script>
+<script type="module">
+import { Address, beginCell, Cell, contractAddress, external, storeMessage, toNano, fromNano } from "https://esm.sh/@ton/core@0.56.0";
+import nacl from "https://esm.sh/tweetnacl@1.0.3";
+
+const SVC = "a7f3c2d0-5b1e-4c8a-9f2d-3e6b7a1c0d01";
+const RX  = "a7f3c2d0-5b1e-4c8a-9f2d-3e6b7a1c0d02";
+const TX  = "a7f3c2d0-5b1e-4c8a-9f2d-3e6b7a1c0d03";
+// Код контракта wallet v4r2 (хеш проверяется ниже)
+const CODE_B64 = "te6ccgECFAEAAtQAART/APSkE/S88sgLAQIBIAIDAgFIBAUE+PKDCNcYINMf0x/THwL4I7vyZO1E0NMf0x/T//QE0VFDuvKhUVG68qIF+QFUEGT5EPKj+AAkpMjLH1JAyx9SMMv/UhD0AMntVPgPAdMHIcAAn2xRkyDXSpbTB9QC+wDoMOAhwAHjACHAAuMAAcADkTDjDQOkyMsfEssfy/8QERITAubQAdDTAyFxsJJfBOAi10nBIJJfBOAC0x8hghBwbHVnvSKCEGRzdHK9sJJfBeAD+kAwIPpEAcjKB8v/ydDtRNCBAUDXIfQEMFyBAQj0Cm+hMbOSXwfgBdM/yCWCEHBsdWe6kjgw4w0DghBkc3RyupJfBuMNBgcCASAICQB4AfoA9AQw+CdvIjBQCqEhvvLgUIIQcGx1Z4MesXCAGFAEywUmzxZY+gIZ9ADLaRfLH1Jgyz8gyYBA+wAGAIpQBIEBCPRZMO1E0IEBQNcgyAHPFvQAye1UAXKwjiOCEGRzdHKDHrFwgBhQBcsFUAPPFiP6AhPLassfyz/JgED7AJJfA+ICASAKCwBZvSQrb2omhAgKBrkPoCGEcNQICEekk30pkQzmkD6f+YN4EoAbeBAUiYcVnzGEAgFYDA0AEbjJftRNDXCx+AA9sp37UTQgQFA1yH0BDACyMoHy//J0AGBAQj0Cm+hMYAIBIA4PABmtznaiaEAga5Drhf/AABmvHfaiaEAQa5DrhY/AAG7SB/oA1NQi+QAFyMoHFcv/ydB3dIAYyMsFywIizxZQBfoCFMtrEszMyXP7AMhAFIEBCPRR8qcCAHCBAQjXGPoA0z/IVCBHgQEI9FHyp4IQbm90ZXB0gBjIywXLAlAGzxZQBPoCFMtqEssfyz/Jc/sAAgBsgQEI1xj6ANM/MFIkgQEI9Fnyp4IQZHN0cnB0gBjIywXLAlAFzxZQA/oCE8tqyx8Syz/Jc/sAAAr0AMntVA==";
+const CODE_HASH = "feb5ff6820e2ff0d9483e7e0d62c817d846789fb4ae580c878866d959dabd5c0";
+const WALLET_ID = 698983191;
+const API  = { test: "https://testnet.toncenter.com/api/v2", main: "https://toncenter.com/api/v2" };
+const EXPL = { test: "https://testnet.tonviewer.com/", main: "https://tonviewer.com/" };
+
+const $ = (id) => document.getElementById(id);
+let rxChar = null, txChar = null, rxBuf = "", waiters = [];
+let pub = null, net = "test", walletAddr = null, walletInit = null, busy = false;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function log(s) { $("log").textContent = new Date().toLocaleTimeString() + "  " + s + "\n" + $("log").textContent; }
+function status(s, cls = "") { $("status").textContent = s; $("status").className = cls; }
+
+// ---------- Bluetooth ----------
+function onNotify(e) {
+  rxBuf += new TextDecoder().decode(e.target.value);
+  let i;
+  while ((i = rxBuf.indexOf("\n")) >= 0) {
+    const line = rxBuf.slice(0, i).trim();
+    rxBuf = rxBuf.slice(i + 1);
+    if (!line) continue;
+    if (line === "OK WAIT") { status("Проверьте сумму и адрес на экране ESP32 и подтвердите.", "ok"); continue; }
+    const w = waiters.shift();
+    if (w) w(line); else log("ESP32: " + line);
+  }
+}
+
+function nextLine(timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const fn = (line) => { clearTimeout(t); resolve(line); };
+    const t = setTimeout(() => {
+      const k = waiters.indexOf(fn);
+      if (k >= 0) waiters.splice(k, 1);
+      reject(new Error("ESP32 не ответила"));
+    }, timeoutMs);
+    waiters.push(fn);
+  });
+}
+
+async function writeChunk(bytes) {
+  for (let attempt = 1; ; attempt++) {
+    try { await rxChar.writeValueWithResponse(bytes); return; }
+    catch (e) {
+      if (attempt >= 10) throw new Error("Не удалось отправить данные на ESP32: " + e.message);
+      status("Если телефон просит код сопряжения, введите 6 цифр с экрана ESP32…", "");
+      await sleep(3000);
+    }
+  }
+}
+
+async function command(cmd, timeoutMs) {
+  const data = new TextEncoder().encode(cmd + "\n");
+  const answer = nextLine(timeoutMs);
+  for (let i = 0; i < data.length; i += 20) await writeChunk(data.slice(i, i + 20));
+  return answer;
+}
+
+// ---------- TON ----------
+function addrStr() { return walletAddr.toString({ bounceable: false, testOnly: net === "test", urlSafe: true }); }
+
+async function api(path, opts) {
+  const r = await fetch(API[net] + path, opts);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || ("API " + r.status));
+  return j.result;
+}
+
+async function walletInfo() {
+  const r = await api("/getWalletInformation?address=" + encodeURIComponent(addrStr()));
+  return {
+    balance: BigInt(r.balance || "0"),
+    active: r.account_state === "active",
+    seqno: typeof r.seqno === "number" ? r.seqno : 0,
+  };
+}
+
+async function refresh() {
+  try {
+    const w = await walletInfo();
+    $("bal").textContent = fromNano(w.balance);
+    log("Баланс " + fromNano(w.balance) + " TON, " + (w.active ? "seqno " + w.seqno : "кошелёк ещё не развёрнут"));
+  } catch (e) { $("bal").textContent = "?"; log("Баланс: " + e.message); }
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    status("Этот браузер не поддерживает Web Bluetooth. Откройте страницу в Chrome на Android.", "bad");
+    return;
+  }
+  try {
+    status("Выберите «TON Signer» в списке…");
+    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    device.addEventListener("gattserverdisconnected", () => {
+      status("ESP32 отключилась (она блокируется после выхода из режима Bluetooth).", "bad");
+      $("send").hidden = true;
+      $("connect").disabled = false;
+    });
+    status("Подключаюсь…");
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    rxChar = await svc.getCharacteristic(RX);
+    txChar = await svc.getCharacteristic(TX);
+    await txChar.startNotifications();
+    txChar.addEventListener("characteristicvaluechanged", onNotify);
+
+    status("Запрашиваю данные кошелька…");
+    const r = await command("INFO", 120000);
+    const p = r.split(" ");
+    if (p[0] !== "OK" || p[1] !== "INFO" || p.length < 5) throw new Error("Странный ответ: " + r);
+    pub = Buffer.from(p[2], "hex");
+    const espHash = p[3];
+    net = p[4] === "main" ? "main" : "test";
+
+    const code = Cell.fromBase64(CODE_B64);
+    if (code.hash().toString("hex") !== CODE_HASH) throw new Error("Код контракта повреждён");
+    const data = beginCell().storeUint(0, 32).storeUint(WALLET_ID, 32).storeBuffer(pub).storeBit(0).endCell();
+    walletInit = { code, data };
+    walletAddr = contractAddress(0, walletInit);
+    const match = walletAddr.hash.toString("hex") === espHash;
+
+    $("net").textContent = net === "test" ? "TESTNET" : "MAINNET";
+    $("net").className = net === "test" ? "ok" : "bad";
+    $("addr").textContent = addrStr();
+    $("explorer").href = EXPL[net] + addrStr();
+    $("check").innerHTML = match
+      ? '<span class="ok">✓ Адрес, посчитанный ESP32, совпал с эталонной библиотекой TON</span>'
+      : '<span class="bad">✗ Адрес ESP32 НЕ совпал с эталоном. Не отправляйте деньги!</span>';
+    $("wallet").hidden = false;
+    $("send").hidden = !match;
+    $("connect").disabled = true;
+    status(match ? "Подключено." : "Ошибка проверки адреса.", match ? "ok" : "bad");
+    log("Подключено, прошивка " + (p[5] || "?"));
+    await refresh();
+  } catch (e) {
+    status(e.message, "bad");
+    log("Ошибка: " + e.message);
+  }
+}
+
+async function send() {
+  if (busy) return;
+  busy = true;
+  $("sendBtn").disabled = true;
+  try {
+    const toStr = $("to").value.trim();
+    let dest, bounce;
+    if (Address.isFriendly(toStr)) {
+      const f = Address.parseFriendly(toStr);
+      dest = f.address;
+      bounce = f.isBounceable;
+      if (f.isTestOnly !== (net === "test")) {
+        if (!confirm("Адрес получателя для другой сети (" + (f.isTestOnly ? "testnet" : "mainnet") + "). Всё равно продолжить?")) throw new Error("Отменено");
+      }
+    } else if (Address.isRaw(toStr)) {
+      dest = Address.parseRaw(toStr);
+      bounce = true;
+    } else {
+      throw new Error("Неверный адрес получателя");
+    }
+
+    const amountStr = $("amount").value.trim().replace(",", ".");
+    if (!/^\d+(\.\d{1,9})?$/.test(amountStr)) throw new Error("Неверная сумма");
+    const amount = toNano(amountStr);
+    if (amount <= 0n) throw new Error("Сумма должна быть больше нуля");
+
+    const comment = $("comment").value;
+    if (!/^[\x20-\x7e]*$/.test(comment)) throw new Error("Комментарий только латиницей, цифрами и знаками (экран ESP32 не показывает кириллицу)");
+    if (comment.length > 120) throw new Error("Комментарий длиннее 120 символов");
+
+    status("Получаю seqno…");
+    const w = await walletInfo();
+    if (w.balance <= amount) throw new Error("Не хватает баланса (нужно ещё немного на комиссию)");
+    const seqno = w.active ? w.seqno : 0;
+    const validUntil = seqno === 0 ? 0xFFFFFFFF : Math.floor(Date.now() / 1000) + 600;
+
+    // Сообщение строится точно так же, как на ESP32
+    const msg = beginCell()
+      .storeBit(0).storeBit(1).storeBit(bounce).storeBit(0)
+      .storeUint(0, 2)
+      .storeAddress(dest)
+      .storeCoins(amount).storeBit(0)
+      .storeCoins(0).storeCoins(0)
+      .storeUint(0, 64).storeUint(0, 32)
+      .storeBit(0);
+    if (comment.length > 0) {
+      const cb = beginCell().storeUint(0, 32).storeBuffer(Buffer.from(comment, "ascii"));
+      if (msg.availableBits - 1 < 32 + 8 * comment.length) msg.storeBit(1).storeRef(cb.endCell());
+      else msg.storeBit(0).storeBuilder(cb);
+    } else {
+      msg.storeBit(0);
+    }
+    const signing = beginCell()
+      .storeUint(WALLET_ID, 32).storeUint(validUntil, 32).storeUint(seqno, 32)
+      .storeUint(0, 8).storeUint(3, 8)
+      .storeRef(msg.endCell())
+      .endCell();
+    const hash = signing.hash();
+
+    const shown = dest.toString({ bounceable: bounce, testOnly: net === "test", urlSafe: true });
+    log("На ESP32 должно быть: " + amountStr + " TON → " + shown);
+    const cmd = ["SIGN", dest.workChain, dest.hash.toString("hex"), amount.toString(), bounce ? 1 : 0,
+      seqno, validUntil, comment.length ? Buffer.from(comment, "ascii").toString("hex") : "-"].join(" ");
+    status("Отправил данные на ESP32…");
+    const r = await command(cmd, 600000);
+    if (r === "ERR rejected") throw new Error("Перевод отклонён на ESP32");
+    if (!r.startsWith("OK SIG ")) throw new Error("ESP32: " + r);
+    const sig = Buffer.from(r.slice(7), "hex");
+
+    if (!nacl.sign.detached.verify(new Uint8Array(hash), new Uint8Array(sig), new Uint8Array(pub)))
+      throw new Error("Подпись не прошла проверку. Транзакция НЕ отправлена.");
+
+    const body = beginCell().storeBuffer(sig).storeSlice(signing.beginParse()).endCell();
+    const ext = external({ to: walletAddr, init: seqno === 0 ? walletInit : undefined, body });
+    const boc = beginCell().store(storeMessage(ext)).endCell().toBoc().toString("base64");
+
+    status("Отправляю в сеть TON…");
+    await api("/sendBoc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boc }) });
+    status("Отправлено! Баланс обновится через 10–30 секунд.", "ok");
+    log("Отправлено " + amountStr + " TON → " + shown);
+    $("amount").value = "";
+    $("comment").value = "";
+    setTimeout(refresh, 15000);
+  } catch (e) {
+    status(e.message, "bad");
+    log("Ошибка: " + e.message);
+  } finally {
+    busy = false;
+    $("sendBtn").disabled = false;
+  }
+}
+
+$("connect").addEventListener("click", connect);
+$("sendBtn").addEventListener("click", send);
+$("refresh").addEventListener("click", refresh);
+$("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(addrStr()); status("Адрес скопирован", "ok"); } catch { status("Не удалось скопировать", "bad"); }
+});
+</script>
+</body>
+</html>
