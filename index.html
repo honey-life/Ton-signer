@@ -88,7 +88,7 @@ const API  = { test: "https://testnet.toncenter.com/api/v2", main: "https://tonc
 const EXPL = { test: "https://testnet.tonviewer.com/", main: "https://tonviewer.com/" };
 
 const $ = (id) => document.getElementById(id);
-let rxChar = null, txChar = null, rxBuf = "", waiters = [];
+let btDevice = null, rxChar = null, txChar = null, rxBuf = "", waiters = [];
 let pub = null, net = "test", walletAddr = null, walletInit = null, busy = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -121,13 +121,25 @@ function nextLine(timeoutMs) {
   });
 }
 
+async function openGatt() {
+  const server = await btDevice.gatt.connect();
+  const svc = await server.getPrimaryService(SVC);
+  rxChar = await svc.getCharacteristic(RX);
+  txChar = await svc.getCharacteristic(TX);
+  await txChar.startNotifications();
+  txChar.removeEventListener("characteristicvaluechanged", onNotify);
+  txChar.addEventListener("characteristicvaluechanged", onNotify);
+}
+
 async function writeChunk(bytes) {
   for (let attempt = 1; ; attempt++) {
-    try { await rxChar.writeValueWithResponse(bytes); return; }
-    catch (e) {
-      if (attempt >= 10) throw new Error("Не удалось отправить данные на ESP32: " + e.message);
-      status("Если телефон просит код сопряжения, введите 6 цифр с экрана ESP32…", "");
-      await sleep(3000);
+    try {
+      if (!btDevice.gatt.connected) { status("Переподключаюсь к ESP32…"); await openGatt(); }
+      await rxChar.writeValueWithResponse(bytes);
+      return;
+    } catch (e) {
+      if (attempt >= 4) throw new Error("Не удалось отправить данные на ESP32: " + e.message);
+      await sleep(1500);
     }
   }
 }
@@ -173,19 +185,13 @@ async function connect() {
   }
   try {
     status("Выберите «TON Signer» в списке…");
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
-    device.addEventListener("gattserverdisconnected", () => {
-      status("ESP32 отключилась (она блокируется после выхода из режима Bluetooth).", "bad");
-      $("send").hidden = true;
+    btDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    btDevice.addEventListener("gattserverdisconnected", () => {
+      if (!busy) status("ESP32 отключилась. Если она вышла из режима Bluetooth, снова выберите Sign (Bluetooth) и нажмите «Подключить».", "bad");
       $("connect").disabled = false;
     });
     status("Подключаюсь…");
-    const server = await device.gatt.connect();
-    const svc = await server.getPrimaryService(SVC);
-    rxChar = await svc.getCharacteristic(RX);
-    txChar = await svc.getCharacteristic(TX);
-    await txChar.startNotifications();
-    txChar.addEventListener("characteristicvaluechanged", onNotify);
+    await openGatt();
 
     status("Запрашиваю данные кошелька…");
     const r = await command("INFO", 120000);
