@@ -2,98 +2,575 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TON Signer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<title>Заметки</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='6' width='44' height='52' rx='8' fill='%23f5c542'/%3E%3Crect x='18' y='20' width='28' height='4' rx='2' fill='%23fff'/%3E%3Crect x='18' y='30' width='28' height='4' rx='2' fill='%23fff'/%3E%3Crect x='18' y='40' width='18' height='4' rx='2' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: dark; --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa3b2; --accent:#3d9cff; --ok:#3ecf8e; --bad:#ff5d5d; --warn:#ffb547; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width:520px; margin:0 auto; padding:20px 16px 40px; }
-  h1 { font-size:22px; margin:4px 0 2px; }
-  .sub { color:var(--muted); font-size:14px; margin:0 0 16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; }
-  .warn { border-color:#5a4520; background:#221c10; color:#f3d9a8; font-size:14px; }
-  button { width:100%; padding:14px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:16px; font-weight:600; }
-  button.secondary { background:#2a2f3a; color:var(--text); width:auto; padding:8px 12px; font-size:14px; font-weight:500; }
-  button:disabled { opacity:.5; }
-  label { display:block; font-size:14px; color:var(--muted); margin:12px 0 4px; }
-  input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0f1115; color:var(--text); font-size:16px; }
-  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
-  .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
-  .big { font-size:24px; font-weight:700; }
-  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
-  #status { min-height:22px; font-size:15px; margin:8px 0; }
-  #log { white-space:pre-wrap; font-size:12px; color:var(--muted); max-height:180px; overflow:auto; }
-  a { color:var(--accent); }
+  :root {
+    color-scheme: dark;
+    --bg: #0b0b0c; --card: #161618; --card2: #1e1e21; --line: #2a2a2e;
+    --text: #f2f2f3; --muted: #8e8e93; --accent: #f5c542;
+    --blue: #4c8dff; --ok: #34c759; --bad: #ff453a;
+    --r: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  input, textarea, select { font: inherit; color: var(--text); }
+  [hidden] { display: none !important; }
+  .screen { max-width: 560px; margin: 0 auto; min-height: 100vh; padding: 16px 16px 96px; }
+
+  /* ---------- Заметки ---------- */
+  .notes-title { font-size: 32px; font-weight: 700; margin: 18px 4px 12px; }
+  .search { width: 100%; padding: 11px 14px; border-radius: 12px; border: 0; background: var(--card2); outline: none; }
+  .search::placeholder { color: var(--muted); }
+  .count { color: var(--muted); font-size: 13px; margin: 14px 4px 8px; }
+  .note { width: 100%; text-align: left; padding: 14px 16px; background: var(--card); border-radius: var(--r); margin-bottom: 8px; }
+  .note b { display: block; font-weight: 600; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note span { color: var(--muted); font-size: 14px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note small { color: var(--muted); font-size: 12px; }
+  .fab { position: fixed; right: 22px; bottom: 26px; width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: #111; font-size: 30px; line-height: 58px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 12px; }
+  .link { color: var(--accent); font-size: 17px; padding: 6px 2px; }
+  .ed-title { width: 100%; border: 0; background: none; font-size: 24px; font-weight: 700; outline: none; padding: 6px 2px; }
+  .ed-body { width: 100%; min-height: 70vh; border: 0; background: none; outline: none; resize: none; padding: 6px 2px; line-height: 1.5; }
+
+  /* ---------- Кошелёк ---------- */
+  .w-top { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 14px; }
+  .w-back { color: var(--muted); font-size: 16px; padding: 6px 0; }
+  .dot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .dot i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.on i { background: var(--ok); }
+  .card { background: var(--card); border-radius: 20px; padding: 18px; margin-bottom: 12px; }
+  .label { color: var(--muted); font-size: 13px; letter-spacing: .02em; }
+  .bal { font-size: 40px; font-weight: 650; letter-spacing: -0.02em; margin: 4px 0 0; }
+  .bal small { font-size: 18px; color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .bal2 { font-size: 20px; font-weight: 600; margin-top: 6px; }
+  .bal2 small { color: var(--muted); font-weight: 500; font-size: 15px; margin-left: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 12px; border-radius: 999px; background: var(--card2); font: 13px ui-monospace, Menlo, Consolas, monospace; }
+  .verify { font-size: 13px; margin-top: 10px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card2); border-radius: 12px; padding: 3px; margin-bottom: 14px; }
+  .seg button { padding: 9px; border-radius: 10px; font-weight: 600; color: var(--muted); }
+  .seg button.active { background: #2f2f33; color: var(--text); }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px 2px; }
+  .field input { width: 100%; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); outline: none; }
+  .field input:focus { border-color: #4a4a50; }
+  .suffix { position: relative; }
+  .suffix span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
+  .primary { width: 100%; padding: 15px; border-radius: 14px; background: var(--text); color: #000; font-weight: 650; font-size: 16px; }
+  .primary:disabled { opacity: .4; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 10px; line-height: 1.45; }
+  #status { min-height: 20px; font-size: 14px; margin: 10px 2px 0; }
+  details { background: var(--card); border-radius: 20px; padding: 14px 18px; margin-bottom: 12px; }
+  details summary { list-style: none; cursor: pointer; font-weight: 600; display: flex; justify-content: space-between; }
+  details summary::after { content: "›"; color: var(--muted); transform: rotate(90deg); }
+  details[open] summary::after { transform: rotate(-90deg); }
+  details summary::-webkit-details-marker { display: none; }
+  details .inner { margin-top: 14px; }
+  #log { white-space: pre-wrap; font: 12px ui-monospace, Menlo, monospace; color: var(--muted); max-height: 200px; overflow: auto; }
+  .ghost { width: 100%; padding: 13px; border-radius: 14px; background: var(--card2); font-weight: 600; }
+  .connect-card { text-align: center; padding: 30px 20px; }
+  .connect-card .ico { width: 56px; height: 56px; border-radius: 16px; background: var(--card2); display: grid; place-items: center; margin: 0 auto 14px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>TON Signer</h1>
-  <p class="sub">Подпись переводов на ESP32 по Bluetooth</p>
 
-  <div class="card warn">Прототип. Ключ хранится только на ESP32, сюда приходит лишь подпись.
-    Пока не включены Secure Boot и шифрование памяти, держите там только testnet или мелкие суммы.
-    <b>Всегда сверяйте сумму и адрес на экране ESP32.</b></div>
+<!-- ===== Маскировка: заметки ===== -->
+<div id="notesApp" class="screen">
+  <div class="notes-title">Заметки</div>
+  <input id="search" class="search" type="search" placeholder="Поиск" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div id="count" class="count"></div>
+  <div id="list"></div>
+  <button id="fab" class="fab" aria-label="Новая заметка">+</button>
+</div>
 
-  <button id="connect">Подключить ESP32</button>
-  <div id="status" class="muted">На ESP32: меню → «Sign (Bluetooth)».</div>
+<div id="editor" class="screen" hidden>
+  <div class="bar">
+    <button id="edBack" class="link">‹ Заметки</button>
+    <button id="edDelete" class="link" style="color:var(--bad)">Удалить</button>
+  </div>
+  <input id="edTitle" class="ed-title" placeholder="Заголовок" autocomplete="off">
+  <textarea id="edBody" class="ed-body" placeholder="Текст заметки"></textarea>
+</div>
 
-  <div id="wallet" class="card" hidden>
-    <div class="row"><span class="muted">Сеть</span><b id="net"></b></div>
-    <label>Адрес кошелька</label>
-    <code id="addr"></code>
-    <div id="check" style="margin-top:6px;font-size:14px"></div>
-    <div class="row" style="margin-top:12px">
-      <span><span class="big" id="bal">…</span> TON</span>
-      <span style="display:flex;gap:8px">
-        <button class="secondary" id="copy">Копировать</button>
-        <button class="secondary" id="refresh">Обновить</button>
-      </span>
+<!-- ===== Кошелёк ===== -->
+<div id="walletApp" class="screen" hidden>
+  <div class="w-top">
+    <button id="wBack" class="w-back">‹ Заметки</button>
+    <span id="conn" class="dot"><i></i><span>Не подключено</span></span>
+  </div>
+
+  <div id="connectCard" class="card connect-card">
+    <div class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f2f2f3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></div>
+    <div style="font-weight:650;font-size:18px">Подключите устройство</div>
+    <div class="hint">На устройстве: PIN → Wallet → Sign transactions.<br>В списке выберите «AirPods Pro».</div>
+    <div style="height:16px"></div>
+    <button id="connect" class="primary">Подключить</button>
+  </div>
+
+  <div id="balanceCard" class="card" hidden>
+    <div class="label">Баланс</div>
+    <div class="bal"><span id="bal">…</span><small>TON</small></div>
+    <div class="bal2"><span id="ubal">…</span><small>USDT</small></div>
+    <button id="copy" class="chip" title="Копировать адрес"><span id="addrShort"></span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+    </button>
+    <div id="check" class="verify"></div>
+  </div>
+
+  <div id="sendCard" class="card" hidden>
+    <div class="seg">
+      <button id="segTon" class="active">TON</button>
+      <button id="segUsdt">USDT</button>
     </div>
-    <div style="margin-top:10px;font-size:14px"><a id="explorer" target="_blank" rel="noopener">Открыть в Tonviewer</a></div>
+    <div class="field">
+      <label for="to">Получатель</label>
+      <input id="to" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="UQ… / EQ…">
+    </div>
+    <div class="field">
+      <label for="amount">Сумма</label>
+      <div class="suffix"><input id="amount" inputmode="decimal" placeholder="0" autocomplete="off"><span id="cur">TON</span></div>
+    </div>
+    <div class="field">
+      <label for="comment">Комментарий</label>
+      <input id="comment" autocomplete="off" maxlength="120" placeholder="Необязательно, латиницей">
+    </div>
+    <button id="sendBtn" class="primary">Отправить</button>
+    <div id="feeHint" class="hint" hidden>Комиссия до 0.05 TON, неиспользованная часть вернётся.</div>
+    <div id="status" class="muted"></div>
   </div>
 
-  <div id="send" class="card" hidden>
-    <b>Перевод</b>
-    <label for="to">Кому</label>
-    <input id="to" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="UQ… / EQ… / 0Q…">
-    <label for="amount">Сумма, TON</label>
-    <input id="amount" inputmode="decimal" placeholder="0.5">
-    <label for="comment">Комментарий (латиница, до 120 символов)</label>
-    <input id="comment" autocomplete="off" maxlength="120">
-    <div style="height:14px"></div>
-    <button id="sendBtn">Подписать на ESP32 и отправить</button>
-  </div>
+  <details id="bookCard" hidden>
+    <summary>Сохранить контакт на устройстве</summary>
+    <div class="inner">
+      <div class="field"><label for="bname">Имя (латиница, до 12)</label><input id="bname" maxlength="12" autocomplete="off"></div>
+      <div class="field"><label for="baddr">Адрес</label><input id="baddr" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <button id="bookBtn" class="ghost">Отправить на устройство</button>
+    </div>
+  </details>
 
-  <div class="card"><b>Журнал</b><div id="log"></div></div>
-</main>
+  <details>
+    <summary>Настройки</summary>
+    <div class="inner">
+      <button id="secretBtn" class="ghost">Сменить секретное слово</button>
+      <div class="hint">Кошелёк открывается, если ввести секретное слово в поиске заметок. Слово хранится только в этом браузере.</div>
+      <div style="height:10px"></div>
+      <a id="explorer" class="muted" target="_blank" rel="noopener" style="font-size:14px">Открыть кошелёк в Tonviewer</a>
+    </div>
+  </details>
 
-<script type="module">
-  import { Buffer } from "https://esm.sh/buffer@6.0.3";
-  globalThis.Buffer = Buffer;
+  <details>
+    <summary>Журнал</summary>
+    <div class="inner"><div id="log"></div></div>
+  </details>
+</div>
+
+<script>
+// ===== Мини-библиотека TON без внешних зависимостей =====
+const TonMini = (() => {
+  const enc = new TextEncoder();
+  const hex = (u8) => Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
+  const unhex = (s) => { const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(s.substr(i * 2, 2), 16); return o; };
+  const concat = (...a) => { const n = a.reduce((s, x) => s + x.length, 0); const o = new Uint8Array(n); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+  const sha256 = async (u8) => new Uint8Array(await crypto.subtle.digest("SHA-256", u8));
+
+  class Cell {
+    constructor(bits, refs) { this.bits = bits; this.refs = refs; this._hash = null; this._depth = null; }
+    dataBytes() {
+      const n = this.bits.length, nb = Math.ceil(n / 8), o = new Uint8Array(nb);
+      for (let i = 0; i < n; i++) if (this.bits[i]) o[i >> 3] |= 0x80 >> (i & 7);
+      if (n % 8) o[nb - 1] |= 0x80 >> (n % 8);
+      return o;
+    }
+    d1() { return this.refs.length; }
+    d2() { const n = this.bits.length; return Math.ceil(n / 8) + Math.floor(n / 8); }
+    depth() {
+      if (this._depth === null) this._depth = this.refs.length ? Math.max(...this.refs.map((r) => r.depth())) + 1 : 0;
+      return this._depth;
+    }
+    async hash() {
+      if (this._hash) return this._hash;
+      const parts = [new Uint8Array([this.d1(), this.d2()]), this.dataBytes()];
+      for (const r of this.refs) { const d = r.depth(); parts.push(new Uint8Array([d >> 8, d & 255])); }
+      for (const r of this.refs) parts.push(await r.hash());
+      this._hash = await sha256(concat(...parts));
+      return this._hash;
+    }
+  }
+
+  class Builder {
+    constructor() { this.bits = []; this.refs = []; }
+    get available() { return 1023 - this.bits.length; }
+    bit(b) { if (this.bits.length >= 1023) throw new Error("cell overflow"); this.bits.push(b ? 1 : 0); return this; }
+    uint(v, n) { v = BigInt(v); if (v < 0n || v >= (1n << BigInt(n))) throw new Error("uint range"); for (let i = n - 1; i >= 0; i--) this.bit(Number((v >> BigInt(i)) & 1n)); return this; }
+    int(v, n) { v = BigInt(v); if (v < 0n) v += 1n << BigInt(n); return this.uint(v, n); }
+    bytes(u8) { for (const x of u8) this.uint(x, 8); return this; }
+    coins(v) { v = BigInt(v); if (v === 0n) return this.uint(0, 4); let len = 0; for (let t = v; t > 0n; t >>= 8n) len++; return this.uint(len, 4).uint(v, len * 8); }
+    addr(a) { return this.uint(2, 2).bit(0).int(a.wc, 8).bytes(a.hash); }
+    ref(c) { if (this.refs.length >= 4) throw new Error("too many refs"); this.refs.push(c); return this; }
+    appendCell(c) { for (const b of c.bits) this.bit(b); for (const r of c.refs) this.ref(r); return this; }
+    end() { return new Cell(this.bits.slice(), this.refs.slice()); }
+  }
+
+  // ---- BOC ----
+  const readUint = (b, p, n) => { let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[p + i]; return v; };
+  function parseBoc(b) {
+    if (hex(b.subarray(0, 4)) !== "b5ee9c72") throw new Error("bad boc");
+    const flags = b[4], hasIdx = flags >> 7, hasCrc = (flags >> 6) & 1, size = flags & 7, off = b[5];
+    let p = 6;
+    const cells = readUint(b, p, size); p += size;
+    const roots = readUint(b, p, size); p += size;
+    p += size; // absent
+    const tot = readUint(b, p, off); p += off;
+    const rootIdx = []; for (let i = 0; i < roots; i++) { rootIdx.push(readUint(b, p, size)); p += size; }
+    if (hasIdx) p += cells * off;
+    const data = b.subarray(p, p + tot);
+    const raw = []; let q = 0;
+    for (let i = 0; i < cells; i++) {
+      const d1 = data[q], d2 = data[q + 1]; q += 2;
+      if (d1 & 8) throw new Error("exotic cells not supported");
+      const nb = Math.ceil(d2 / 2), cd = data.subarray(q, q + nb); q += nb;
+      let nbits = nb * 8;
+      if (d2 % 2) { const last = cd[nb - 1]; let tz = 0; while (!((last >> tz) & 1)) tz++; nbits = nb * 8 - tz - 1; }
+      const bits = []; for (let k = 0; k < nbits; k++) bits.push((cd[k >> 3] >> (7 - (k & 7))) & 1);
+      const refs = []; for (let k = 0; k < (d1 & 7); k++) { refs.push(readUint(data, q, size)); q += size; }
+      raw.push({ bits, refs });
+    }
+    const built = new Array(cells);
+    for (let i = cells - 1; i >= 0; i--) built[i] = new Cell(raw[i].bits, raw[i].refs.map((r) => built[r]));
+    return built[rootIdx[0]];
+  }
+
+  function crc32c(u8) {
+    let c = 0xffffffff;
+    for (const x of u8) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0x82f63b78 : c >>> 1; }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  const bytesFor = (n) => { let k = 1; while (n >= 2 ** (8 * k)) k++; return k; };
+  const uintBytes = (v, n) => { const o = new Uint8Array(n); for (let i = n - 1; i >= 0; i--) { o[i] = v % 256; v = Math.floor(v / 256); } return o; };
+
+  async function toBoc(root) {
+    const order = [], seen = new Set();
+    async function visit(c) {
+      const h = hex(await c.hash());
+      if (seen.has(h)) return;
+      seen.add(h);
+      for (const r of c.refs) await visit(r);
+      order.push(c);
+    }
+    await visit(root);
+    order.reverse();
+    const idx = new Map();
+    for (let i = 0; i < order.length; i++) idx.set(hex(await order[i].hash()), i);
+    const size = bytesFor(order.length);
+    const ser = [];
+    for (const c of order) {
+      const refIdx = [];
+      for (const r of c.refs) refIdx.push(uintBytes(idx.get(hex(await r.hash())), size));
+      ser.push(concat(new Uint8Array([c.d1(), c.d2()]), c.dataBytes(), ...refIdx));
+    }
+    const data = concat(...ser), off = bytesFor(data.length);
+    const head = concat(unhex("b5ee9c72"), new Uint8Array([0x40 | size, off]),
+      uintBytes(order.length, size), uintBytes(1, size), uintBytes(0, size), uintBytes(data.length, off), uintBytes(0, size));
+    const body = concat(head, data);
+    const crc = crc32c(body);
+    return concat(body, new Uint8Array([crc & 255, (crc >>> 8) & 255, (crc >>> 16) & 255, crc >>> 24]));
+  }
+
+  // ---- Адреса ----
+  function crc16(u8) {
+    let c = 0;
+    for (const x of u8) { c ^= x << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; }
+    return c;
+  }
+  const b64 = (u8) => btoa(String.fromCharCode(...u8));
+  const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+  function friendly(a, bounceable, testOnly) {
+    const raw = new Uint8Array(36);
+    raw[0] = (bounceable ? 0x11 : 0x51) | (testOnly ? 0x80 : 0);
+    raw[1] = a.wc & 255;
+    raw.set(a.hash, 2);
+    const c = crc16(raw.subarray(0, 34));
+    raw[34] = c >> 8; raw[35] = c & 255;
+    return b64(raw).replace(/\+/g, "-").replace(/\//g, "_");
+  }
+
+  function parseAddress(s) {
+    s = s.trim();
+    const m = /^(-?\d+):([0-9a-fA-F]{64})$/.exec(s);
+    if (m) return { wc: parseInt(m[1], 10), hash: unhex(m[2].toLowerCase()), bounceable: true, testOnly: false, raw: true };
+    if (!/^[A-Za-z0-9+/_-]{48}$/.test(s)) throw new Error("Неверный адрес");
+    const r = unb64(s);
+    if (r.length !== 36) throw new Error("Неверный адрес");
+    if (crc16(r.subarray(0, 34)) !== ((r[34] << 8) | r[35])) throw new Error("Ошибка в адресе (контрольная сумма)");
+    const tag = r[0] & 0x7f;
+    if (tag !== 0x11 && tag !== 0x51) throw new Error("Неизвестный формат адреса");
+    const wc = r[1] > 127 ? r[1] - 256 : r[1];
+    if (wc !== 0 && wc !== -1) throw new Error("Неизвестный workchain");
+    return { wc, hash: r.slice(2, 34), bounceable: tag === 0x11, testOnly: !!(r[0] & 0x80), raw: false };
+  }
+
+  // ---- Суммы ----
+  function toNano(s) {
+    s = s.trim().replace(",", ".");
+    if (!/^\d+(\.\d{1,9})?$/.test(s)) throw new Error("Неверная сумма");
+    const [w, f = ""] = s.split(".");
+    return BigInt(w) * 1000000000n + BigInt((f + "000000000").slice(0, 9));
+  }
+  function fromNano(v) {
+    v = BigInt(v);
+    const w = v / 1000000000n, f = (v % 1000000000n).toString().padStart(9, "0").replace(/0+$/, "");
+    return f ? `${w}.${f}` : `${w}`;
+  }
+
+  // ---- Кошелёк v4r2 ----
+  const WALLET_ID = 698983191;
+  function v4r2Init(code, pub) {
+    const data = new Builder().uint(0, 32).uint(WALLET_ID, 32).bytes(pub).bit(0).end();
+    const init = new Builder().uint(0b00110, 5).ref(code).ref(data).end();
+    return init;
+  }
+
+  function buildSigning({ dest, amount, bounce, seqno, validUntil, comment }) {
+    const msg = new Builder()
+      .bit(0).bit(1).bit(bounce).bit(0)
+      .uint(0, 2).addr(dest)
+      .coins(amount).bit(0)
+      .coins(0).coins(0)
+      .uint(0, 64).uint(0, 32)
+      .bit(0);
+    if (comment && comment.length) {
+      const cb = new Builder().uint(0, 32).bytes(enc.encode(comment));
+      if (msg.available - 1 < cb.bits.length) msg.bit(1).ref(cb.end());
+      else msg.bit(0).appendCell(cb.end());
+    } else {
+      msg.bit(0);
+    }
+    return new Builder()
+      .uint(WALLET_ID, 32).uint(validUntil, 32).uint(seqno, 32)
+      .uint(0, 8).uint(3, 8)
+      .ref(msg.end()).end();
+  }
+
+  function buildExternal({ wallet, init, signing, signature }) {
+    const body = new Builder().bytes(signature).appendCell(signing).end();
+    const ext = new Builder().uint(2, 2).uint(0, 2).addr(wallet).coins(0);
+    if (init) ext.bit(1).bit(1).ref(init); else ext.bit(0);
+    ext.bit(1).ref(body);
+    return ext.end();
+  }
+
+
+  // ---- USDT ----
+  const USDT_MASTER = { wc: 0, hash: unhex("b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe") };
+  const USDT_CODE = { hash: unhex("89468f02c78e570802e39979c8516fc38df07ea76a48357e0536f2ba7b3ee37b"), depth: 0 };
+  class KnownCell extends Cell {
+    constructor(h, d) { super([], []); this._hash = h; this._depth = d; }
+  }
+  async function usdtWallet(owner) {
+    const data = new Builder().uint(0, 4).coins(0).addr(owner).addr(USDT_MASTER).end();
+    const init = new Builder().uint(0b00110, 5).ref(new KnownCell(USDT_CODE.hash, USDT_CODE.depth)).ref(data).end();
+    return { wc: 0, hash: await init.hash() };
+  }
+  function internalMsg(dest, value, bounce, body) {
+    const msg = new Builder()
+      .bit(0).bit(1).bit(bounce).bit(0)
+      .uint(0, 2).addr(dest)
+      .coins(value).bit(0)
+      .coins(0).coins(0)
+      .uint(0, 64).uint(0, 32)
+      .bit(0);
+    if (!body.bits.length && !body.refs.length) msg.bit(0);
+    else if (msg.available - 1 < body.bits.length || body.refs.length > 4) msg.bit(1).ref(body);
+    else msg.bit(0).appendCell(body);
+    return msg.end();
+  }
+  async function buildJettonSigning({ own, dest, jamount, attach, fwd, queryId, seqno, validUntil, comment }) {
+    const jw = await usdtWallet(own);
+    const b = new Builder().uint(0x0f8a7ea5, 32).uint(queryId, 64).coins(jamount).addr(dest).addr(own).bit(0).coins(fwd);
+    if (comment && comment.length) b.bit(1).ref(new Builder().uint(0, 32).bytes(enc.encode(comment)).end());
+    else b.bit(0);
+    const msg = internalMsg(jw, attach, true, b.end());
+    return new Builder().uint(WALLET_ID, 32).uint(validUntil, 32).uint(seqno, 32).uint(0, 8).uint(3, 8).ref(msg).end();
+  }
+  function toUnits(s, decimals) {
+    s = s.trim().replace(",", ".");
+    if (!new RegExp("^\\d+(\\.\\d{1," + decimals + "})?$").test(s)) throw new Error("Неверная сумма");
+    const [w, f = ""] = s.split(".");
+    return BigInt(w) * 10n ** BigInt(decimals) + BigInt((f + "0".repeat(decimals)).slice(0, decimals));
+  }
+  function fromUnits(v, decimals) {
+    v = BigInt(v);
+    const d = 10n ** BigInt(decimals);
+    const f = (v % d).toString().padStart(decimals, "0").replace(/0+$/, "");
+    return f ? `${v / d}.${f}` : `${v / d}`;
+  }
+
+  async function verifyEd25519(pub, msg, sig) {
+    const key = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
+    return crypto.subtle.verify({ name: "Ed25519" }, key, sig, msg);
+  }
+
+  return { USDT_MASTER, usdtWallet, buildJettonSigning, toUnits, fromUnits, Cell, Builder, parseBoc, toBoc, friendly, parseAddress, toNano, fromNano, v4r2Init, buildSigning, buildExternal, verifyEd25519, hex, unhex, b64, unb64 };
+})();
+
 </script>
-<script type="module">
-import { Address, beginCell, Cell, contractAddress, external, storeMessage, toNano, fromNano } from "https://esm.sh/@ton/core@0.56.0";
-import nacl from "https://esm.sh/tweetnacl@1.0.3";
+<script>
+(() => {
+const T = TonMini;
+const $ = (id) => document.getElementById(id);
 
+// ================= Хранилище (может быть недоступно) =================
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// ================= Заметки =================
+const DEFAULT_NOTES = [
+  { id: 1, title: "Купить", body: "Молоко\nХлеб\nЯйца\nКофе", t: Date.now() - 86400000 },
+  { id: 2, title: "Идеи для проекта", body: "Сделать тёмную тему\nДобавить поиск\nПроверить на телефоне", t: Date.now() - 3 * 86400000 },
+  { id: 3, title: "Пароль от Wi-Fi у бабушки", body: "на роутере снизу", t: Date.now() - 9 * 86400000 },
+];
+let notes = store.get("notes_v1", null) || DEFAULT_NOTES;
+let editing = null;
+
+function fmtDate(t) {
+  const d = new Date(t), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+}
+
+function renderNotes() {
+  const q = $("search").value.trim().toLowerCase();
+  const shown = notes.filter((n) => !q || (n.title + " " + n.body).toLowerCase().includes(q)).sort((a, b) => b.t - a.t);
+  $("count").textContent = shown.length + " " + (shown.length % 10 === 1 && shown.length % 100 !== 11 ? "заметка" : shown.length % 10 >= 2 && shown.length % 10 <= 4 && (shown.length % 100 < 10 || shown.length % 100 >= 20) ? "заметки" : "заметок");
+  const list = $("list");
+  list.innerHTML = "";
+  for (const n of shown) {
+    const b = document.createElement("button");
+    b.className = "note";
+    const title = document.createElement("b");
+    title.textContent = n.title || "Без названия";
+    const body = document.createElement("span");
+    body.textContent = (n.body || "").split("\n")[0] || " ";
+    const date = document.createElement("small");
+    date.textContent = fmtDate(n.t);
+    b.append(title, body, date);
+    b.onclick = () => openEditor(n);
+    list.append(b);
+  }
+}
+
+function saveNotes() { store.set("notes_v1", notes); }
+
+function openEditor(n) {
+  editing = n || { id: Date.now(), title: "", body: "", t: Date.now() };
+  $("edTitle").value = editing.title;
+  $("edBody").value = editing.body;
+  $("notesApp").hidden = true;
+  $("editor").hidden = false;
+  if (!n) $("edTitle").focus();
+}
+
+function closeEditor() {
+  const title = $("edTitle").value.trim(), body = $("edBody").value;
+  if (title || body.trim()) {
+    const ex = notes.find((x) => x.id === editing.id);
+    if (ex) { if (ex.title !== title || ex.body !== body) { ex.title = title; ex.body = body; ex.t = Date.now(); } }
+    else notes.push({ id: editing.id, title, body, t: Date.now() });
+    saveNotes();
+  }
+  editing = null;
+  $("editor").hidden = true;
+  $("notesApp").hidden = false;
+  renderNotes();
+}
+
+$("fab").onclick = () => openEditor(null);
+$("edBack").onclick = closeEditor;
+$("edDelete").onclick = () => {
+  if (editing && confirm("Удалить заметку?")) { notes = notes.filter((x) => x.id !== editing.id); saveNotes(); editing = { id: -1 }; $("edTitle").value = ""; $("edBody").value = ""; closeEditor(); }
+};
+
+// ================= Секретное слово =================
+const DEFAULT_SECRET = "orbita";
+async function sha(s) { return T.hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("notes:" + s)))); }
+async function secretHash() { return store.get("k_v1", null) || await sha(DEFAULT_SECRET); }
+
+$("search").addEventListener("input", async () => {
+  renderNotes();
+  const v = $("search").value.trim().toLowerCase();
+  if (v.length >= 4 && (await sha(v)) === (await secretHash())) {
+    $("search").value = "";
+    renderNotes();
+    openWallet();
+  }
+});
+
+$("secretBtn").onclick = async () => {
+  const a = (prompt("Новое секретное слово (минимум 4 буквы):") || "").trim().toLowerCase();
+  if (a.length < 4) return;
+  const b = (prompt("Повторите слово:") || "").trim().toLowerCase();
+  if (a !== b) { alert("Слова не совпали"); return; }
+  store.set("k_v1", await sha(a));
+  alert("Готово. Теперь кошелёк открывается этим словом.");
+};
+
+function openWallet() {
+  $("notesApp").hidden = true;
+  $("editor").hidden = true;
+  $("walletApp").hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function closeWallet() {
+  try { if (btDevice && btDevice.gatt.connected) btDevice.gatt.disconnect(); } catch {}
+  $("walletApp").hidden = true;
+  $("notesApp").hidden = false;
+  $("to").value = ""; $("amount").value = ""; $("comment").value = "";
+  window.scrollTo(0, 0);
+}
+$("wBack").onclick = closeWallet;
+// Свернул вкладку или переключился в другое приложение - кошелёк прячется
+document.addEventListener("visibilitychange", () => { if (document.hidden && !$("walletApp").hidden && !busy && !connecting) closeWallet(); });
+
+// ================= Кошелёк =================
 const SVC = "a7f3c2d0-5b1e-4c8a-9f2d-3e6b7a1c0d01";
 const RX  = "a7f3c2d0-5b1e-4c8a-9f2d-3e6b7a1c0d02";
 const TX  = "a7f3c2d0-5b1e-4c8a-9f2d-3e6b7a1c0d03";
-// Код контракта wallet v4r2 (хеш проверяется ниже)
 const CODE_B64 = "te6ccgECFAEAAtQAART/APSkE/S88sgLAQIBIAIDAgFIBAUE+PKDCNcYINMf0x/THwL4I7vyZO1E0NMf0x/T//QE0VFDuvKhUVG68qIF+QFUEGT5EPKj+AAkpMjLH1JAyx9SMMv/UhD0AMntVPgPAdMHIcAAn2xRkyDXSpbTB9QC+wDoMOAhwAHjACHAAuMAAcADkTDjDQOkyMsfEssfy/8QERITAubQAdDTAyFxsJJfBOAi10nBIJJfBOAC0x8hghBwbHVnvSKCEGRzdHK9sJJfBeAD+kAwIPpEAcjKB8v/ydDtRNCBAUDXIfQEMFyBAQj0Cm+hMbOSXwfgBdM/yCWCEHBsdWe6kjgw4w0DghBkc3RyupJfBuMNBgcCASAICQB4AfoA9AQw+CdvIjBQCqEhvvLgUIIQcGx1Z4MesXCAGFAEywUmzxZY+gIZ9ADLaRfLH1Jgyz8gyYBA+wAGAIpQBIEBCPRZMO1E0IEBQNcgyAHPFvQAye1UAXKwjiOCEGRzdHKDHrFwgBhQBcsFUAPPFiP6AhPLassfyz/JgED7AJJfA+ICASAKCwBZvSQrb2omhAgKBrkPoCGEcNQICEekk30pkQzmkD6f+YN4EoAbeBAUiYcVnzGEAgFYDA0AEbjJftRNDXCx+AA9sp37UTQgQFA1yH0BDACyMoHy//J0AGBAQj0Cm+hMYAIBIA4PABmtznaiaEAga5Drhf/AABmvHfaiaEAQa5DrhY/AAG7SB/oA1NQi+QAFyMoHFcv/ydB3dIAYyMsFywIizxZQBfoCFMtrEszMyXP7AMhAFIEBCPRR8qcCAHCBAQjXGPoA0z/IVCBHgQEI9FHyp4IQbm90ZXB0gBjIywXLAlAGzxZQBPoCFMtqEssfyz/Jc/sAAgBsgQEI1xj6ANM/MFIkgQEI9Fnyp4IQZHN0cnB0gBjIywXLAlAFzxZQA/oCE8tqyx8Syz/Jc/sAAAr0AMntVA==";
 const CODE_HASH = "feb5ff6820e2ff0d9483e7e0d62c817d846789fb4ae580c878866d959dabd5c0";
-const WALLET_ID = 698983191;
-const API  = { test: "https://testnet.toncenter.com/api/v2", main: "https://toncenter.com/api/v2" };
-const EXPL = { test: "https://testnet.tonviewer.com/", main: "https://tonviewer.com/" };
+const API = "https://toncenter.com/api/v2";
+const API3 = "https://toncenter.com/api/v3";
+const EXPL = "https://tonviewer.com/";
+const USDT_MASTER_STR = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
+const USDT_ATTACH = 50000000n;
+const USDT_FWD = 1n;
 
-const $ = (id) => document.getElementById(id);
 let btDevice = null, rxChar = null, txChar = null, rxBuf = "", waiters = [];
-let pub = null, net = "test", walletAddr = null, walletInit = null, busy = false;
+let pub = null, wallet = null, walletInit = null, busy = false, connecting = false, asset = "TON";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function log(s) { $("log").textContent = new Date().toLocaleTimeString() + "  " + s + "\n" + $("log").textContent; }
-function status(s, cls = "") { $("status").textContent = s; $("status").className = cls; }
+function status(s, cls = "muted") { $("status").textContent = s; $("status").className = cls; }
+function setConn(on) { $("conn").className = "dot" + (on ? " on" : ""); $("conn").lastElementChild.textContent = on ? "Подключено" : "Не подключено"; }
+const addrStr = () => T.friendly(wallet, false, false);
+const hexAscii = (s) => T.hex(new TextEncoder().encode(s));
+
+function setAsset(a) {
+  asset = a;
+  $("segTon").className = a === "TON" ? "active" : "";
+  $("segUsdt").className = a === "USDT" ? "active" : "";
+  $("cur").textContent = a;
+  $("feeHint").hidden = a !== "USDT";
+}
+$("segTon").onclick = () => setAsset("TON");
+$("segUsdt").onclick = () => setAsset("USDT");
 
 // ---------- Bluetooth ----------
 function onNotify(e) {
@@ -103,20 +580,16 @@ function onNotify(e) {
     const line = rxBuf.slice(0, i).trim();
     rxBuf = rxBuf.slice(i + 1);
     if (!line) continue;
-    if (line === "OK WAIT") { status("Проверьте сумму и адрес на экране ESP32 и подтвердите.", "ok"); continue; }
+    if (line === "OK WAIT") { status("Проверьте данные на экране устройства и подтвердите.", "ok"); continue; }
     const w = waiters.shift();
-    if (w) w(line); else log("ESP32: " + line);
+    if (w) w(line); else log("Устройство: " + line);
   }
 }
 
 function nextLine(timeoutMs) {
   return new Promise((resolve, reject) => {
     const fn = (line) => { clearTimeout(t); resolve(line); };
-    const t = setTimeout(() => {
-      const k = waiters.indexOf(fn);
-      if (k >= 0) waiters.splice(k, 1);
-      reject(new Error("ESP32 не ответила"));
-    }, timeoutMs);
+    const t = setTimeout(() => { const k = waiters.indexOf(fn); if (k >= 0) waiters.splice(k, 1); reject(new Error("Устройство не ответило")); }, timeoutMs);
     waiters.push(fn);
   });
 }
@@ -129,16 +602,17 @@ async function openGatt() {
   await txChar.startNotifications();
   txChar.removeEventListener("characteristicvaluechanged", onNotify);
   txChar.addEventListener("characteristicvaluechanged", onNotify);
+  setConn(true);
 }
 
 async function writeChunk(bytes) {
   for (let attempt = 1; ; attempt++) {
     try {
-      if (!btDevice.gatt.connected) { status("Переподключаюсь к ESP32…"); await openGatt(); }
+      if (!btDevice.gatt.connected) { status("Переподключаюсь…"); await openGatt(); }
       await rxChar.writeValueWithResponse(bytes);
       return;
     } catch (e) {
-      if (attempt >= 4) throw new Error("Не удалось отправить данные на ESP32: " + e.message);
+      if (attempt >= 4) throw new Error("Не удалось отправить данные на устройство: " + e.message);
       await sleep(1500);
     }
   }
@@ -151,11 +625,9 @@ async function command(cmd, timeoutMs) {
   return answer;
 }
 
-// ---------- TON ----------
-function addrStr() { return walletAddr.toString({ bounceable: false, testOnly: net === "test", urlSafe: true }); }
-
+// ---------- TON API ----------
 async function api(path, opts) {
-  const r = await fetch(API[net] + path, opts);
+  const r = await fetch(API + path, opts);
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || ("API " + r.status));
   return j.result;
@@ -163,168 +635,151 @@ async function api(path, opts) {
 
 async function walletInfo() {
   const r = await api("/getWalletInformation?address=" + encodeURIComponent(addrStr()));
-  return {
-    balance: BigInt(r.balance || "0"),
-    active: r.account_state === "active",
-    seqno: typeof r.seqno === "number" ? r.seqno : 0,
-  };
+  return { balance: BigInt(r.balance || "0"), active: r.account_state === "active", seqno: typeof r.seqno === "number" ? r.seqno : 0 };
+}
+
+async function usdtBalance() {
+  const r = await fetch(API3 + "/jetton/wallets?owner_address=" + encodeURIComponent(addrStr()) + "&jetton_address=" + USDT_MASTER_STR + "&limit=1");
+  const j = await r.json();
+  const w = (j.jetton_wallets || [])[0];
+  if (!w) return 0n;
+  const mine = await T.usdtWallet(wallet);
+  if (T.hex(T.parseAddress(w.address).hash) !== T.hex(mine.hash)) throw new Error("Адрес USDT-кошелька от API не совпал с расчётом");
+  return BigInt(w.balance || "0");
 }
 
 async function refresh() {
-  try {
-    const w = await walletInfo();
-    $("bal").textContent = fromNano(w.balance);
-    log("Баланс " + fromNano(w.balance) + " TON, " + (w.active ? "seqno " + w.seqno : "кошелёк ещё не развёрнут"));
-  } catch (e) { $("bal").textContent = "?"; log("Баланс: " + e.message); }
+  try { $("bal").textContent = T.fromNano((await walletInfo()).balance); }
+  catch (e) { $("bal").textContent = "?"; log("Баланс TON: " + e.message); }
+  try { await sleep(1100); $("ubal").textContent = T.fromUnits(await usdtBalance(), 6); }
+  catch (e) { $("ubal").textContent = "?"; log("Баланс USDT: " + e.message); }
 }
 
 async function connect() {
-  if (!navigator.bluetooth) {
-    status("Этот браузер не поддерживает Web Bluetooth. Откройте страницу в Chrome на Android.", "bad");
-    return;
-  }
+  if (!navigator.bluetooth) { status("Нужен Chrome на Android.", "bad"); return; }
+  connecting = true;
   try {
-    status("Выберите «TON Signer» в списке…");
+    status("Выберите «AirPods Pro» в списке…");
     btDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
-    btDevice.addEventListener("gattserverdisconnected", () => {
-      if (!busy) status("ESP32 отключилась. Если она вышла из режима Bluetooth, снова выберите Sign (Bluetooth) и нажмите «Подключить».", "bad");
-      $("connect").disabled = false;
-    });
+    btDevice.addEventListener("gattserverdisconnected", () => { setConn(false); if (!busy) status("Устройство отключилось.", "bad"); });
     status("Подключаюсь…");
     await openGatt();
-
-    status("Запрашиваю данные кошелька…");
-    const r = await command("INFO", 120000);
+    status("Запрашиваю данные…");
+    let r = await command("INFO", 30000);
+    for (let i = 0; r === "ERR not_ready" && i < 60; i++) {
+      status("На устройстве откройте Wallet → Sign transactions. Жду…");
+      await sleep(3000);
+      r = await command("INFO", 30000);
+    }
     const p = r.split(" ");
-    if (p[0] !== "OK" || p[1] !== "INFO" || p.length < 5) throw new Error("Странный ответ: " + r);
-    pub = Buffer.from(p[2], "hex");
-    const espHash = p[3];
-    net = p[4] === "main" ? "main" : "test";
-
-    const code = Cell.fromBase64(CODE_B64);
-    if (code.hash().toString("hex") !== CODE_HASH) throw new Error("Код контракта повреждён");
-    const data = beginCell().storeUint(0, 32).storeUint(WALLET_ID, 32).storeBuffer(pub).storeBit(0).endCell();
-    walletInit = { code, data };
-    walletAddr = contractAddress(0, walletInit);
-    const match = walletAddr.hash.toString("hex") === espHash;
-
-    $("net").textContent = net === "test" ? "TESTNET" : "MAINNET";
-    $("net").className = net === "test" ? "ok" : "bad";
-    $("addr").textContent = addrStr();
-    $("explorer").href = EXPL[net] + addrStr();
-    $("check").innerHTML = match
-      ? '<span class="ok">✓ Адрес, посчитанный ESP32, совпал с эталонной библиотекой TON</span>'
-      : '<span class="bad">✗ Адрес ESP32 НЕ совпал с эталоном. Не отправляйте деньги!</span>';
-    $("wallet").hidden = false;
-    $("send").hidden = !match;
-    $("connect").disabled = true;
-    status(match ? "Подключено." : "Ошибка проверки адреса.", match ? "ok" : "bad");
+    if (p[0] !== "OK" || p[1] !== "INFO" || p.length < 5) throw new Error("Ответ устройства: " + r);
+    pub = T.unhex(p[2]);
+    const code = T.parseBoc(T.unb64(CODE_B64));
+    if (T.hex(await code.hash()) !== CODE_HASH) throw new Error("Код контракта повреждён");
+    walletInit = T.v4r2Init(code, pub);
+    wallet = { wc: 0, hash: await walletInit.hash() };
+    const match = T.hex(wallet.hash) === p[3];
+    const a = addrStr();
+    $("addrShort").textContent = a.slice(0, 6) + "…" + a.slice(-6);
+    $("explorer").href = EXPL + a;
+    $("check").innerHTML = match ? '<span class="ok">✓ Адрес совпал с устройством</span>' : '<span class="bad">✗ Адрес не совпал. Не отправляйте деньги!</span>';
+    $("connectCard").hidden = true;
+    $("balanceCard").hidden = false;
+    $("sendCard").hidden = !match;
+    $("bookCard").hidden = !match;
+    status(match ? "" : "Ошибка проверки адреса.", match ? "muted" : "bad");
     log("Подключено, прошивка " + (p[5] || "?"));
     await refresh();
-  } catch (e) {
-    status(e.message, "bad");
-    log("Ошибка: " + e.message);
-  }
+  } catch (e) { status(e.message, "bad"); log("Ошибка: " + e.message); }
+  finally { connecting = false; }
+}
+
+async function guarded(fn) {
+  if (busy) return;
+  busy = true;
+  $("sendBtn").disabled = true; $("bookBtn").disabled = true;
+  try { await fn(); }
+  catch (e) { status(e.message, "bad"); log("Ошибка: " + e.message); }
+  finally { busy = false; $("sendBtn").disabled = false; $("bookBtn").disabled = false; }
 }
 
 async function send() {
-  if (busy) return;
-  busy = true;
-  $("sendBtn").disabled = true;
-  try {
-    const toStr = $("to").value.trim();
-    let dest, bounce;
-    if (Address.isFriendly(toStr)) {
-      const f = Address.parseFriendly(toStr);
-      dest = f.address;
-      bounce = f.isBounceable;
-      if (f.isTestOnly !== (net === "test")) {
-        if (!confirm("Адрес получателя для другой сети (" + (f.isTestOnly ? "testnet" : "mainnet") + "). Всё равно продолжить?")) throw new Error("Отменено");
-      }
-    } else if (Address.isRaw(toStr)) {
-      dest = Address.parseRaw(toStr);
-      bounce = true;
-    } else {
-      throw new Error("Неверный адрес получателя");
-    }
+  const to = T.parseAddress($("to").value);
+  if (to.testOnly && !confirm("Это адрес тестовой сети. Продолжить?")) throw new Error("Отменено");
+  const comment = $("comment").value;
+  if (!/^[\x20-\x7e]*$/.test(comment)) throw new Error("Комментарий только латиницей (экран устройства не показывает кириллицу)");
+  const dest = { wc: to.wc, hash: to.hash };
+  status("Получаю данные кошелька…");
+  const w = await walletInfo();
+  const seqno = w.active ? w.seqno : 0;
+  const validUntil = seqno === 0 ? 0xFFFFFFFF : Math.floor(Date.now() / 1000) + 600;
 
-    const amountStr = $("amount").value.trim().replace(",", ".");
-    if (!/^\d+(\.\d{1,9})?$/.test(amountStr)) throw new Error("Неверная сумма");
-    const amount = toNano(amountStr);
+  let signing, cmd, shown, label;
+  if (asset === "USDT") {
+    const jamount = T.toUnits($("amount").value, 6);
+    if (jamount <= 0n) throw new Error("Сумма должна быть больше нуля");
+    if (w.balance < USDT_ATTACH + 10000000n) throw new Error("Нужно минимум ~0.06 TON на комиссию");
+    await sleep(1100);
+    const ub = await usdtBalance();
+    if (ub < jamount) throw new Error("Не хватает USDT (есть " + T.fromUnits(ub, 6) + ")");
+    const queryId = BigInt(Date.now());
+    signing = await T.buildJettonSigning({ own: wallet, dest, jamount, attach: USDT_ATTACH, fwd: USDT_FWD, queryId, seqno, validUntil, comment });
+    shown = T.friendly(dest, false, false);
+    label = T.fromUnits(jamount, 6) + " USDT";
+    cmd = ["JSIGN", dest.wc, T.hex(dest.hash), jamount.toString(), USDT_ATTACH.toString(), USDT_FWD.toString(), queryId.toString(), seqno, validUntil, comment.length ? hexAscii(comment) : "-"].join(" ");
+  } else {
+    const amount = T.toNano($("amount").value);
     if (amount <= 0n) throw new Error("Сумма должна быть больше нуля");
-
-    const comment = $("comment").value;
-    if (!/^[\x20-\x7e]*$/.test(comment)) throw new Error("Комментарий только латиницей, цифрами и знаками (экран ESP32 не показывает кириллицу)");
-    if (comment.length > 120) throw new Error("Комментарий длиннее 120 символов");
-
-    status("Получаю seqno…");
-    const w = await walletInfo();
-    if (w.balance <= amount) throw new Error("Не хватает баланса (нужно ещё немного на комиссию)");
-    const seqno = w.active ? w.seqno : 0;
-    const validUntil = seqno === 0 ? 0xFFFFFFFF : Math.floor(Date.now() / 1000) + 600;
-
-    // Сообщение строится точно так же, как на ESP32
-    const msg = beginCell()
-      .storeBit(0).storeBit(1).storeBit(bounce).storeBit(0)
-      .storeUint(0, 2)
-      .storeAddress(dest)
-      .storeCoins(amount).storeBit(0)
-      .storeCoins(0).storeCoins(0)
-      .storeUint(0, 64).storeUint(0, 32)
-      .storeBit(0);
-    if (comment.length > 0) {
-      const cb = beginCell().storeUint(0, 32).storeBuffer(Buffer.from(comment, "ascii"));
-      if (msg.availableBits - 1 < 32 + 8 * comment.length) msg.storeBit(1).storeRef(cb.endCell());
-      else msg.storeBit(0).storeBuilder(cb);
-    } else {
-      msg.storeBit(0);
-    }
-    const signing = beginCell()
-      .storeUint(WALLET_ID, 32).storeUint(validUntil, 32).storeUint(seqno, 32)
-      .storeUint(0, 8).storeUint(3, 8)
-      .storeRef(msg.endCell())
-      .endCell();
-    const hash = signing.hash();
-
-    const shown = dest.toString({ bounceable: bounce, testOnly: net === "test", urlSafe: true });
-    log("На ESP32 должно быть: " + amountStr + " TON → " + shown);
-    const cmd = ["SIGN", dest.workChain, dest.hash.toString("hex"), amount.toString(), bounce ? 1 : 0,
-      seqno, validUntil, comment.length ? Buffer.from(comment, "ascii").toString("hex") : "-"].join(" ");
-    status("Отправил данные на ESP32…");
-    const r = await command(cmd, 600000);
-    if (r === "ERR rejected") throw new Error("Перевод отклонён на ESP32");
-    if (!r.startsWith("OK SIG ")) throw new Error("ESP32: " + r);
-    const sig = Buffer.from(r.slice(7), "hex");
-
-    if (!nacl.sign.detached.verify(new Uint8Array(hash), new Uint8Array(sig), new Uint8Array(pub)))
-      throw new Error("Подпись не прошла проверку. Транзакция НЕ отправлена.");
-
-    const body = beginCell().storeBuffer(sig).storeSlice(signing.beginParse()).endCell();
-    const ext = external({ to: walletAddr, init: seqno === 0 ? walletInit : undefined, body });
-    const boc = beginCell().store(storeMessage(ext)).endCell().toBoc().toString("base64");
-
-    status("Отправляю в сеть TON…");
-    await api("/sendBoc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boc }) });
-    status("Отправлено! Баланс обновится через 10–30 секунд.", "ok");
-    log("Отправлено " + amountStr + " TON → " + shown);
-    $("amount").value = "";
-    $("comment").value = "";
-    setTimeout(refresh, 15000);
-  } catch (e) {
-    status(e.message, "bad");
-    log("Ошибка: " + e.message);
-  } finally {
-    busy = false;
-    $("sendBtn").disabled = false;
+    if (w.balance <= amount) throw new Error("Не хватает баланса (нужно немного на комиссию)");
+    signing = T.buildSigning({ dest, amount, bounce: to.bounceable, seqno, validUntil, comment });
+    shown = T.friendly(dest, to.bounceable, false);
+    label = T.fromNano(amount) + " TON";
+    cmd = ["SIGN", dest.wc, T.hex(dest.hash), amount.toString(), to.bounceable ? 1 : 0, seqno, validUntil, comment.length ? hexAscii(comment) : "-"].join(" ");
   }
+  const hash = await signing.hash();
+  log("На устройстве должно быть: " + label + " → " + shown);
+  status("Данные отправлены на устройство…");
+  const r = await command(cmd, 600000);
+  if (r === "ERR rejected") throw new Error("Отклонено на устройстве");
+  if (r === "ERR not_ready") throw new Error("На устройстве откройте Sign transactions и повторите");
+  if (!r.startsWith("OK SIG ")) throw new Error("Устройство: " + r);
+  const sig = T.unhex(r.slice(7));
+  let verified = null;
+  try { verified = await T.verifyEd25519(pub, hash, sig); } catch { verified = null; }
+  if (verified === false) throw new Error("Подпись не прошла проверку. Ничего не отправлено.");
+  if (verified === null) log("Браузер не умеет проверять Ed25519, проверка пропущена (сеть сама отклонит неверную подпись).");
+  const ext = T.buildExternal({ wallet, init: seqno === 0 ? walletInit : null, signing, signature: sig });
+  const boc = T.b64(await T.toBoc(ext));
+  status("Отправляю в сеть…");
+  await api("/sendBoc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boc }) });
+  status("Отправлено. Баланс обновится через 10–30 секунд.", "ok");
+  log("Отправлено " + label + " → " + shown);
+  $("amount").value = ""; $("comment").value = "";
+  setTimeout(refresh, 15000);
 }
 
-$("connect").addEventListener("click", connect);
-$("sendBtn").addEventListener("click", send);
-$("refresh").addEventListener("click", refresh);
-$("copy").addEventListener("click", async () => {
+async function saveContact() {
+  const name = $("bname").value.trim();
+  if (!name || name.length > 12 || !/^[\x20-\x7e]+$/.test(name)) throw new Error("Имя: латиница, 1–12 символов");
+  const a = T.parseAddress($("baddr").value);
+  status("Подтвердите на устройстве…");
+  const r = await command(["BOOK", hexAscii(name), a.wc, T.hex(a.hash)].join(" "), 300000);
+  if (r === "OK BOOK") { status("Контакт «" + name + "» сохранён.", "ok"); $("bname").value = ""; $("baddr").value = ""; }
+  else if (r === "ERR full") throw new Error("На устройстве уже 10 контактов");
+  else if (r === "ERR rejected") throw new Error("Отменено на устройстве");
+  else throw new Error("Устройство: " + r);
+}
+
+$("connect").onclick = connect;
+$("sendBtn").onclick = () => guarded(send);
+$("bookBtn").onclick = () => guarded(saveContact);
+$("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(addrStr()); status("Адрес скопирован", "ok"); } catch { status("Не удалось скопировать", "bad"); }
-});
+};
+$("balanceCard").addEventListener("dblclick", refresh);
+
+renderNotes();
+})();
 </script>
 </body>
 </html>
