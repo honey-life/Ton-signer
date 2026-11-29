@@ -106,13 +106,13 @@
   <div id="connectCard" class="card connect-card">
     <div class="ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f2f2f3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></div>
     <div style="font-weight:650;font-size:18px">Подключите устройство</div>
-    <div class="hint">На устройстве: PIN → Wallet → Sign transactions.<br>В списке выберите «AirPods Pro».</div>
+    <div class="hint">На устройстве: PIN → Wallets → кошелёк → Sign transactions.<br>В списке выберите «AirPods Pro».</div>
     <div style="height:16px"></div>
     <button id="connect" class="primary">Подключить</button>
   </div>
 
   <div id="balanceCard" class="card" hidden>
-    <div class="label">Баланс</div>
+    <div class="label"><span id="wname">Баланс</span> <span id="wver" class="muted"></span></div>
     <div class="bal"><span id="bal">…</span><small>TON</small></div>
     <div class="bal2"><span id="ubal">…</span><small>USDT</small></div>
     <button id="copy" class="chip" title="Копировать адрес"><span id="addrShort"></span>
@@ -149,6 +149,15 @@
       <div class="field"><label for="bname">Имя (латиница, до 12)</label><input id="bname" maxlength="12" autocomplete="off"></div>
       <div class="field"><label for="baddr">Адрес</label><input id="baddr" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <button id="bookBtn" class="ghost">Отправить на устройство</button>
+    </div>
+  </details>
+
+  <details id="renameCard" hidden>
+    <summary>Переименовать кошелёк</summary>
+    <div class="inner">
+      <div class="field"><label for="rname">Новое имя (латиница, до 16)</label><input id="rname" maxlength="16" autocomplete="off"></div>
+      <button id="renameBtn" class="ghost">Отправить на устройство</button>
+      <div class="hint">Имя хранится зашифрованным на устройстве. Подтвердите на его экране.</div>
     </div>
   </details>
 
@@ -410,12 +419,49 @@ const TonMini = (() => {
     return f ? `${v / d}.${f}` : `${v / d}`;
   }
 
+  // ---- Кошелёк W5 (v5r1) ----
+  const WALLET_ID_V5 = 2147483409;
+  const V5R1_CODE_HEX = "b5ee9c7241021401000281000114ff00f4a413f4bcf2c80b01020120020d020148030402dcd020d749c120915b8f6320d70b1f2082106578746ebd21821073696e74bdb0925f03e082106578746eba8eb48020d72101d074d721fa4030fa44f828fa443058bd915be0ed44d0810141d721f4058307f40e6fa1319130e18040d721707fdb3ce03120d749810280b99130e070e2100f020120050c020120060902016e07080019adce76a2684020eb90eb85ffc00019af1df6a2684010eb90eb858fc00201480a0b0017b325fb51341c75c875c2c7e00011b262fb513435c280200019be5f0f6a2684080a0eb90fa02c0102f20e011e20d70b1f82107369676ebaf2e08a7f0f01e68ef0eda2edfb218308d722028308d723208020d721d31fd31fd31fed44d0d200d31f20d31fd3ffd70a000af90140ccf9109a28945f0adb31e1f2c087df02b35007b0f2d0845125baf2e0855036baf2e086f823bbf2d0882292f800de01a47fc8ca00cb1f01cf16c9ed542092f80fde70db3cd81003f6eda2edfb02f404216e926c218e4c0221d73930709421c700b38e2d01d72820761e436c20d749c008f2e09320d74ac002f2e09320d71d06c712c2005230b0f2d089d74cd7393001a4e86c128407bbf2e093d74ac000f2e093ed55e2d20001c000915be0ebd72c08142091709601d72c081c12e25210b1e30f20d74a111213009601fa4001fa44f828fa443058baf2e091ed44d0810141d718f405049d7fc8ca0040048307f453f2e08b8e14038307f45bf2e08c22d70a00216e01b3b0f2d090e2c85003cf1612f400c9ed54007230d72c08248e2d21f2e092d200ed44d0d2005113baf2d08f54503091319c01810140d721d70a00f2e08ee2c8ca0058cf16c9ed5493f2c08de20010935bdb31e1d74cd0b4d6c35e";
+  let _code5 = null;
+  const v5Code = () => (_code5 ||= parseBoc(unhex(V5R1_CODE_HEX)));
+  function v5r1Init(pub) {
+    const data = new Builder().bit(1).uint(0, 32).uint(WALLET_ID_V5, 32).bytes(pub).bit(0).end();
+    return new Builder().uint(0b00110, 5).ref(v5Code()).ref(data).end();
+  }
+  function wrapV5(msg, seqno, validUntil) {
+    const act = new Builder().ref(new Builder().end()).uint(0x0ec3c86d, 32).uint(3, 8).ref(msg).end();
+    return new Builder().uint(0x7369676e, 32).uint(WALLET_ID_V5, 32).uint(validUntil, 32).uint(seqno, 32)
+      .bit(1).ref(act).bit(0).end();
+  }
+  function commentBody(comment) {
+    return comment && comment.length ? new Builder().uint(0, 32).bytes(enc.encode(comment)).end() : new Builder().end();
+  }
+  // ver: 4 или 5
+  function buildSigningV({ ver, dest, amount, bounce, seqno, validUntil, comment }) {
+    if (ver !== 5) return buildSigning({ dest, amount, bounce, seqno, validUntil, comment });
+    return wrapV5(internalMsg(dest, amount, bounce, commentBody(comment)), seqno, validUntil);
+  }
+  async function buildJettonSigningV(a) {
+    const s4 = await buildJettonSigning(a);
+    if (a.ver !== 5) return s4;
+    return wrapV5(s4.refs[0], a.seqno, a.validUntil);
+  }
+  function buildExternalV({ ver, wallet, init, signing, signature }) {
+    if (ver !== 5) return buildExternal({ wallet, init, signing, signature });
+    const body = new Builder().appendCell(signing).bytes(signature).end();   // подпись в конце
+    const ext = new Builder().uint(2, 2).uint(0, 2).addr(wallet).coins(0);
+    if (init) ext.bit(1).bit(1).ref(init); else ext.bit(0);
+    ext.bit(1).ref(body);
+    return ext.end();
+  }
+  function walletInit(ver, code4, pub) { return ver === 5 ? v5r1Init(pub) : v4r2Init(code4, pub); }
+
   async function verifyEd25519(pub, msg, sig) {
     const key = await crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]);
     return crypto.subtle.verify({ name: "Ed25519" }, key, sig, msg);
   }
 
-  return { USDT_MASTER, usdtWallet, buildJettonSigning, toUnits, fromUnits, Cell, Builder, parseBoc, toBoc, friendly, parseAddress, toNano, fromNano, v4r2Init, buildSigning, buildExternal, verifyEd25519, hex, unhex, b64, unb64 };
+  return { WALLET_ID_V5, v5r1Init, buildSigningV, buildJettonSigningV, buildExternalV, walletInit, USDT_MASTER, usdtWallet, buildJettonSigning, toUnits, fromUnits, Cell, Builder, parseBoc, toBoc, friendly, parseAddress, toNano, fromNano, v4r2Init, buildSigning, buildExternal, verifyEd25519, hex, unhex, b64, unb64 };
 })();
 
 </script>
@@ -553,7 +599,7 @@ const USDT_ATTACH = 50000000n;
 const USDT_FWD = 1n;
 
 let btDevice = null, rxChar = null, txChar = null, rxBuf = "", waiters = [];
-let pub = null, wallet = null, walletInit = null, busy = false, connecting = false, asset = "TON";
+let pub = null, wallet = null, walletInit = null, ver = 4, wname = "", busy = false, connecting = false, asset = "TON";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function log(s) { $("log").textContent = new Date().toLocaleTimeString() + "  " + s + "\n" + $("log").textContent; }
@@ -634,8 +680,17 @@ async function api(path, opts) {
 }
 
 async function walletInfo() {
-  const r = await api("/getWalletInformation?address=" + encodeURIComponent(addrStr()));
-  return { balance: BigInt(r.balance || "0"), active: r.account_state === "active", seqno: typeof r.seqno === "number" ? r.seqno : 0 };
+  const r = await api("/getAddressInformation?address=" + encodeURIComponent(addrStr()));
+  const active = r.state === "active";
+  let seqno = 0;
+  if (active) {
+    await sleep(1100);
+    const g = await api("/runGetMethod", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: addrStr(), method: "seqno", stack: [] }) });
+    if (g.exit_code !== 0 || !g.stack || !g.stack[0]) throw new Error("Не удалось узнать seqno");
+    seqno = Number(BigInt(g.stack[0][1]));
+  }
+  return { balance: BigInt(r.balance || "0"), active, seqno };
 }
 
 async function usdtBalance() {
@@ -671,22 +726,19 @@ async function connect() {
       await sleep(3000);
       r = await command("INFO", 30000);
     }
-    const p = r.split(" ");
-    if (p[0] !== "OK" || p[1] !== "INFO" || p.length < 5) throw new Error("Ответ устройства: " + r);
-    pub = T.unhex(p[2]);
-    const code = T.parseBoc(T.unb64(CODE_B64));
-    if (T.hex(await code.hash()) !== CODE_HASH) throw new Error("Код контракта повреждён");
-    walletInit = T.v4r2Init(code, pub);
-    wallet = { wc: 0, hash: await walletInit.hash() };
+    const p = await applyInfo(r);
     const match = T.hex(wallet.hash) === p[3];
     const a = addrStr();
     $("addrShort").textContent = a.slice(0, 6) + "…" + a.slice(-6);
+    $("wname").textContent = wname || "Баланс";
+    $("wver").textContent = ver === 5 ? "W5" : "v4R2";
     $("explorer").href = EXPL + a;
     $("check").innerHTML = match ? '<span class="ok">✓ Адрес совпал с устройством</span>' : '<span class="bad">✗ Адрес не совпал. Не отправляйте деньги!</span>';
     $("connectCard").hidden = true;
     $("balanceCard").hidden = false;
     $("sendCard").hidden = !match;
     $("bookCard").hidden = !match;
+    $("renameCard").hidden = !match;
     status(match ? "" : "Ошибка проверки адреса.", match ? "muted" : "bad");
     log("Подключено, прошивка " + (p[5] || "?"));
     await refresh();
@@ -694,13 +746,30 @@ async function connect() {
   finally { connecting = false; }
 }
 
+// Разбор ответа INFO: pub, адрес, версия кошелька (w5/v4), имя
+async function applyInfo(r) {
+  const p = r.split(" ");
+  if (p[0] !== "OK" || p[1] !== "INFO" || p.length < 5) throw new Error("Ответ устройства: " + r);
+  pub = T.unhex(p[2]);
+  ver = p[6] === "w5" ? 5 : 4;
+  wname = p[7] ? new TextDecoder().decode(T.unhex(p[7])) : "";
+  if (ver === 5) walletInit = T.v5r1Init(pub);
+  else {
+    const code = T.parseBoc(T.unb64(CODE_B64));
+    if (T.hex(await code.hash()) !== CODE_HASH) throw new Error("Код контракта повреждён");
+    walletInit = T.v4r2Init(code, pub);
+  }
+  wallet = { wc: 0, hash: await walletInit.hash() };
+  return p;
+}
+
 async function guarded(fn) {
   if (busy) return;
   busy = true;
-  $("sendBtn").disabled = true; $("bookBtn").disabled = true;
+  $("sendBtn").disabled = true; $("bookBtn").disabled = true; $("renameBtn").disabled = true;
   try { await fn(); }
   catch (e) { status(e.message, "bad"); log("Ошибка: " + e.message); }
-  finally { busy = false; $("sendBtn").disabled = false; $("bookBtn").disabled = false; }
+  finally { busy = false; $("sendBtn").disabled = false; $("bookBtn").disabled = false; $("renameBtn").disabled = false; }
 }
 
 async function send() {
@@ -709,10 +778,13 @@ async function send() {
   const comment = $("comment").value;
   if (!/^[\x20-\x7e]*$/.test(comment)) throw new Error("Комментарий только латиницей (экран устройства не показывает кириллицу)");
   const dest = { wc: to.wc, hash: to.hash };
+  const info = await command("INFO", 30000);
+  if (info.split(" ")[2] !== T.hex(pub)) { await connectRefresh(info); throw new Error("На устройстве открыт другой кошелёк — страница обновлена, проверьте и повторите."); }
   status("Получаю данные кошелька…");
   const w = await walletInfo();
   const seqno = w.active ? w.seqno : 0;
-  const validUntil = seqno === 0 ? 0xFFFFFFFF : Math.floor(Date.now() / 1000) + 600;
+  // W5 всегда требует срок действия; v4 при первом переводе - без срока
+  const validUntil = ver === 4 && seqno === 0 ? 0xFFFFFFFF : Math.floor(Date.now() / 1000) + 600;
 
   let signing, cmd, shown, label;
   if (asset === "USDT") {
@@ -723,7 +795,7 @@ async function send() {
     const ub = await usdtBalance();
     if (ub < jamount) throw new Error("Не хватает USDT (есть " + T.fromUnits(ub, 6) + ")");
     const queryId = BigInt(Date.now());
-    signing = await T.buildJettonSigning({ own: wallet, dest, jamount, attach: USDT_ATTACH, fwd: USDT_FWD, queryId, seqno, validUntil, comment });
+    signing = await T.buildJettonSigningV({ ver, own: wallet, dest, jamount, attach: USDT_ATTACH, fwd: USDT_FWD, queryId, seqno, validUntil, comment });
     shown = T.friendly(dest, false, false);
     label = T.fromUnits(jamount, 6) + " USDT";
     cmd = ["JSIGN", dest.wc, T.hex(dest.hash), jamount.toString(), USDT_ATTACH.toString(), USDT_FWD.toString(), queryId.toString(), seqno, validUntil, comment.length ? hexAscii(comment) : "-"].join(" ");
@@ -731,7 +803,7 @@ async function send() {
     const amount = T.toNano($("amount").value);
     if (amount <= 0n) throw new Error("Сумма должна быть больше нуля");
     if (w.balance <= amount) throw new Error("Не хватает баланса (нужно немного на комиссию)");
-    signing = T.buildSigning({ dest, amount, bounce: to.bounceable, seqno, validUntil, comment });
+    signing = T.buildSigningV({ ver, dest, amount, bounce: to.bounceable, seqno, validUntil, comment });
     shown = T.friendly(dest, to.bounceable, false);
     label = T.fromNano(amount) + " TON";
     cmd = ["SIGN", dest.wc, T.hex(dest.hash), amount.toString(), to.bounceable ? 1 : 0, seqno, validUntil, comment.length ? hexAscii(comment) : "-"].join(" ");
@@ -748,7 +820,7 @@ async function send() {
   try { verified = await T.verifyEd25519(pub, hash, sig); } catch { verified = null; }
   if (verified === false) throw new Error("Подпись не прошла проверку. Ничего не отправлено.");
   if (verified === null) log("Браузер не умеет проверять Ed25519, проверка пропущена (сеть сама отклонит неверную подпись).");
-  const ext = T.buildExternal({ wallet, init: seqno === 0 ? walletInit : null, signing, signature: sig });
+  const ext = T.buildExternalV({ ver, wallet, init: seqno === 0 ? walletInit : null, signing, signature: sig });
   const boc = T.b64(await T.toBoc(ext));
   status("Отправляю в сеть…");
   await api("/sendBoc", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boc }) });
@@ -756,6 +828,30 @@ async function send() {
   log("Отправлено " + label + " → " + shown);
   $("amount").value = ""; $("comment").value = "";
   setTimeout(refresh, 15000);
+}
+
+// Обновить страницу под кошелёк, открытый сейчас на устройстве
+async function connectRefresh(r) {
+  await applyInfo(r);
+  const a = addrStr();
+  $("addrShort").textContent = a.slice(0, 6) + "…" + a.slice(-6);
+  $("wname").textContent = wname || "Баланс";
+  $("wver").textContent = ver === 5 ? "W5" : "v4R2";
+  $("explorer").href = EXPL + a;
+  $("check").innerHTML = '<span class="ok">✓ Адрес получен с устройства</span>';
+  log("Кошелёк на устройстве: " + (wname || "?") + " (" + (ver === 5 ? "W5" : "v4R2") + ")");
+  refresh();
+}
+
+async function renameWallet() {
+  const name = $("rname").value.trim();
+  if (!name || name.length > 16 || !/^[\x20-\x7e]+$/.test(name)) throw new Error("Имя: латиница, 1–16 символов");
+  status("Подтвердите на устройстве…");
+  const r = await command("NAME " + hexAscii(name), 300000);
+  if (r === "OK NAME") { wname = name; $("wname").textContent = name; $("rname").value = ""; status("Кошелёк переименован.", "ok"); }
+  else if (r === "ERR rejected") throw new Error("Отменено на устройстве");
+  else if (r === "ERR unknown") throw new Error("Обновите прошивку до v6");
+  else throw new Error("Устройство: " + r);
 }
 
 async function saveContact() {
@@ -773,6 +869,7 @@ async function saveContact() {
 $("connect").onclick = connect;
 $("sendBtn").onclick = () => guarded(send);
 $("bookBtn").onclick = () => guarded(saveContact);
+$("renameBtn").onclick = () => guarded(renameWallet);
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(addrStr()); status("Адрес скопирован", "ok"); } catch { status("Не удалось скопировать", "bad"); }
 };
